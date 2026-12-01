@@ -3,8 +3,8 @@
 //   off      → getUserMedia noiseSuppression: false
 //   standard → Chromium's built-in suppressor (noiseSuppression: true)
 //   enhanced → Chromium's suppressor off + RNNoise (WASM in an AudioWorklet), applied as a LiveKit
-//              audio TrackProcessor: mic track → AudioContext(48 kHz) → RnnoiseWorkletNode →
-//              MediaStreamDestination, whose track is what gets published.
+//              audio TrackProcessor: mic track → AudioContext(48 kHz) → high-pass →
+//              RNNoise → residual suppressor → MediaStreamDestination, whose track is what gets published.
 // Echo cancellation and AGC stay on in every mode.
 //
 // Assets: the worklet module is emitted as its own file (`?url`) and loaded from 'self'. The WASM is
@@ -16,6 +16,7 @@
 import { create } from 'zustand'
 import { RnnoiseWorkletNode } from '@sapphi-red/web-noise-suppressor'
 import rnnoiseWorkletUrl from '@sapphi-red/web-noise-suppressor/rnnoiseWorklet.js?url'
+import residualNoiseWorkletUrl from './residual-noise.worklet.js?url'
 import type { AudioProcessorOptions, Track, TrackProcessor } from 'livekit-client'
 import { toast } from '@renderer/lib/toast'
 import { msg, t } from '@renderer/i18n'
@@ -143,7 +144,9 @@ export class RnnoiseGraph {
 
   private constructor(
     private readonly ctx: AudioContext,
+    private readonly highPass: BiquadFilterNode,
     private readonly node: RnnoiseWorkletNode,
+    private readonly residual: AudioWorkletNode,
     private readonly dest: MediaStreamAudioDestinationNode,
   ) {
     const out = dest.stream.getAudioTracks()[0]
@@ -161,21 +164,33 @@ export class RnnoiseGraph {
     try {
       const wasmBinary = await loadRnnoiseWasm()
       ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' })
-      await ctx.audioWorklet.addModule(rnnoiseWorkletUrl)
+      await Promise.all([
+        ctx.audioWorklet.addModule(rnnoiseWorkletUrl),
+        ctx.audioWorklet.addModule(residualNoiseWorkletUrl),
+      ])
+      const highPass = ctx.createBiquadFilter()
+      highPass.type = 'highpass'
+      highPass.frequency.value = 75
+      highPass.Q.value = Math.SQRT1_2
       const node = new RnnoiseWorkletNode(ctx, { maxChannels: 1, wasmBinary })
       // Mic tracks can be stereo; RNNoise only processes channel 0, so downmix to mono first.
       node.channelCount = 1
       node.channelCountMode = 'explicit'
       node.channelInterpretation = 'speakers'
+      const residual = new AudioWorkletNode(ctx, 'nexo-residual-noise', { outputChannelCount: [1] })
       const dest = ctx.createMediaStreamDestination()
       dest.channelCount = 1
-      node.connect(dest)
-      const graph = new RnnoiseGraph(ctx, node, dest)
-      node.addEventListener('processorerror', (ev) => {
+      highPass.connect(node)
+      node.connect(residual)
+      residual.connect(dest)
+      const graph = new RnnoiseGraph(ctx, highPass, node, residual, dest)
+      const onProcessorError = (ev: Event): void => {
         if (graph.closed) return
         reportEnhancedFailure(ev)
         onError?.(ev)
-      })
+      }
+      node.addEventListener('processorerror', onProcessorError)
+      residual.addEventListener('processorerror', onProcessorError)
       if (ctx.state !== 'running') {
         // Autoplay is allowed in Nexo, but don't hang on it either way.
         await Promise.race([ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 500))])
@@ -202,7 +217,7 @@ export class RnnoiseGraph {
     }
     if (!input || input.readyState === 'ended') return
     this.source = this.ctx.createMediaStreamSource(new MediaStream([input]))
-    this.source.connect(this.node)
+    this.source.connect(this.highPass)
   }
 
   close(): void {
@@ -210,7 +225,9 @@ export class RnnoiseGraph {
     this.closed = true
     try {
       this.source?.disconnect()
+      this.highPass.disconnect()
       this.node.disconnect()
+      this.residual.disconnect()
       this.dest.disconnect()
       this.node.destroy()
     } catch {
