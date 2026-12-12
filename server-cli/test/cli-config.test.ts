@@ -156,6 +156,23 @@ test("env overrides: real env vars with today's names win over config.json", () 
   assert.throws(() => applyEnvOverrides(c, { PORT: 'abc' }), /PORT must be a port number/)
 })
 
+test('env overrides for Docker: LiveKit media ports and the network mode', () => {
+  const c = createDefaultConfig()
+  const { config, overriddenBy } = applyEnvOverrides(c, {
+    LIVEKIT_TCP_PORT: '7891',
+    LIVEKIT_UDP_PORT: '7892',
+    NEXO_NETWORK_MODE: ' Tailscale ',
+  })
+  assert.deepEqual(overriddenBy, ['LIVEKIT_TCP_PORT', 'LIVEKIT_UDP_PORT', 'NEXO_NETWORK_MODE'])
+  assert.deepEqual(config.ports, { http: 3001, livekit: 7880, livekitTcp: 7891, livekitUdp: 7892 })
+  assert.equal(config.network.mode, 'tailscale')
+  assert.equal(c.network.mode, 'auto') // input not mutated
+
+  assert.equal(applyEnvOverrides(c, { NEXO_NETWORK_MODE: '' }).config.network.mode, 'auto') // empty = unset
+  assert.throws(() => applyEnvOverrides(c, { NEXO_NETWORK_MODE: 'vpn' }), /NEXO_NETWORK_MODE must be one of auto, tailscale, public, lan, got "vpn"/)
+  assert.throws(() => applyEnvOverrides(c, { LIVEKIT_UDP_PORT: '70000' }), /LIVEKIT_UDP_PORT must be a port number/)
+})
+
 test("toServerConfig produces the server's own Config (server/src/config.ts loadConfig)", () => {
   const c = createDefaultConfig({ serverName: 'Lounge', serverPassword: 'pw-pw-12' })
   const s = toServerConfig(c, '/data', { PORT: '3005' })

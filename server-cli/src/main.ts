@@ -12,6 +12,7 @@ import { toServerConfig, type ServerCliConfig } from './cli/config.ts'
 import { inviteFromProbe, renderInvite, supportsUnicode, symbols } from './cli/invite.ts'
 import { statusChanged, statusLine, type LiveStats } from './cli/status.ts'
 import { createAwake } from './awake.ts'
+import { inContainer } from './container.ts'
 import { startupUpdateLine } from './update/command.ts'
 import { cleanupOldFiles, packagedBinary } from './update/install.ts'
 import { startUploadMeter, uploadLimitCheck } from './upload.ts'
@@ -158,6 +159,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 
   const { logger, lock, dataDir } = prep
   const cfg = prep.config
+  const container = inContainer(env)
   const ascii = cmd.global.ascii === true || !supportsUnicode(env)
   const sym = symbols(ascii)
   const columns = process.stdout.columns ?? 80
@@ -176,7 +178,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   let statusTimer: NodeJS.Timeout | undefined
   // Keep the PC awake while friends are connected (spec §7). Helpers are child processes: stop them on
   // any exit, including process.exit() from the shutdown path.
-  const awake = createAwake({ log: (line) => logger.info(line) })
+  const awake = createAwake({ log: (line) => logger.info(line), enabled: !container })
   let upload: ReturnType<typeof startUploadMeter> | null = null
   process.once('exit', () => {
     awake.stop()
@@ -270,12 +272,12 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   logger.print('')
   for (const line of renderInvite(inviteFromProbe(probe, cfg), { ascii, width: columns })) logger.print(line)
   logger.print('')
-  logger.print('  Keep this window open while you play. Press Ctrl+C to stop.')
+  logger.print(container ? '  Running in Docker: "docker stop" (or "docker compose down") stops it.' : '  Keep this window open while you play. Press Ctrl+C to stop.')
   logger.print('')
 
   // A newer release? One line, at most one GitHub check a day, in the background (spec §8: never silent).
   if (env.NEXO_UPDATE_CHECK !== '0') {
-    void startupUpdateLine({ dataDir, version: VERSION, platform: process.platform, arch: process.arch }).then((line) => {
+    void startupUpdateLine({ dataDir, version: VERSION, platform: process.platform, arch: process.arch, container }).then((line) => {
       if (line && !shuttingDown) logger.print(`  ${sym.warn} ${line}`)
     })
   }

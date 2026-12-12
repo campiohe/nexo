@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { Readable, Writable } from 'node:stream'
 import { runAutostart, type Exec } from '../autostart.ts'
+import { CONTAINER_AUTOSTART_HELP, CONTAINER_UPDATE_HELP, inContainer } from '../container.ts'
 import { runUpdate } from '../update/command.ts'
 import { packagedBinary } from '../update/install.ts'
 import { AdminError, backupDatabase, makeOwner, renameUser } from './admin.ts'
@@ -124,6 +125,10 @@ export async function runCommand(cmd: Command, deps: CliDeps): Promise<number> {
         err(usage())
         return 2
       case 'autostart': {
+        if (inContainer(env)) {
+          for (const line of CONTAINER_AUTOSTART_HELP) out(line)
+          return 1
+        }
         const dataDir = dataDirFor(cmd, deps)
         return await runAutostart(cmd.action, {
           platform: deps.platform ?? process.platform,
@@ -138,6 +143,10 @@ export async function runCommand(cmd: Command, deps: CliDeps): Promise<number> {
         })
       }
       case 'update': {
+        if (inContainer(env)) {
+          for (const line of CONTAINER_UPDATE_HELP) out(line)
+          return 1
+        }
         const dataDir = dataDirFor(cmd, deps)
         const stdout = deps.stdout ?? process.stdout
         return await runUpdate({

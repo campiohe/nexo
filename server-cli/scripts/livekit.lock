@@ -17,6 +17,11 @@
       "url": "https://github.com/livekit/livekit/releases/download/v1.13.11/livekit_1.13.11_linux_amd64.tar.gz",
       "sha256": "1e9ee90ca301e1842b2887fc77cb122759756a9c8aeb4334ee91de3325ec43fb",
       "binary": "livekit-server"
+    },
+    "linux-arm64": {
+      "url": "https://github.com/livekit/livekit/releases/download/v1.13.11/livekit_1.13.11_linux_arm64.tar.gz",
+      "sha256": "2af6ce091d6b3c79d1677f8ff1bbb91a8007f40b2325c059b52d38383c0830b6",
+      "binary": "livekit-server"
     }
   }
 }

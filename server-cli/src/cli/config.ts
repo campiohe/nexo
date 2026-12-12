@@ -208,6 +208,11 @@ export const ENV_OVERRIDES = [
   'LIVEKIT_API_KEY',
   'LIVEKIT_API_SECRET',
   'LIVEKIT_PORT',
+  // No .env equivalent before the CLI: they let a Docker setup (server-cli/Dockerfile) describe a whole
+  // server with environment variables, e.g. a second server on the same host with other ports.
+  'LIVEKIT_TCP_PORT',
+  'LIVEKIT_UDP_PORT',
+  'NEXO_NETWORK_MODE',
 ] as const
 
 /** Passed straight to the server when set; config.json has no equivalent. */
@@ -224,6 +229,15 @@ function envPort(env: NodeJS.ProcessEnv, name: string, fallback: number): number
   const n = Number(v)
   if (!isPort(n)) throw new ConfigError(`Environment variable ${name} must be a port number (1-65535), got "${v}"`)
   return n
+}
+
+function envNetworkMode(env: NodeJS.ProcessEnv, fallback: NetworkMode): NetworkMode {
+  const v = envSet(env, 'NEXO_NETWORK_MODE')?.trim().toLowerCase()
+  if (v === undefined) return fallback
+  if (!(NETWORK_MODES as readonly string[]).includes(v)) {
+    throw new ConfigError(`Environment variable NEXO_NETWORK_MODE must be one of ${NETWORK_MODES.join(', ')}, got "${v}"`)
+  }
+  return v as NetworkMode
 }
 
 export interface EffectiveConfig {
@@ -247,12 +261,14 @@ export function applyEnvOverrides(config: ServerCliConfig, env: NodeJS.ProcessEn
       ...config.ports,
       http: envPort(env, 'PORT', config.ports.http),
       livekit: envPort(env, 'LIVEKIT_PORT', config.ports.livekit),
+      livekitTcp: envPort(env, 'LIVEKIT_TCP_PORT', config.ports.livekitTcp),
+      livekitUdp: envPort(env, 'LIVEKIT_UDP_PORT', config.ports.livekitUdp),
     },
     livekit: {
       apiKey: envSet(env, 'LIVEKIT_API_KEY') ?? config.livekit.apiKey,
       apiSecret: envSet(env, 'LIVEKIT_API_SECRET') ?? config.livekit.apiSecret,
     },
-    network: { ...config.network },
+    network: { ...config.network, mode: envNetworkMode(env, config.network.mode) },
   }
   return { config: effective, overriddenBy }
 }

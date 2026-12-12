@@ -1,0 +1,3 @@
+#!/bin/sh
+# `nexo-server` inside the Docker image (server-cli/Dockerfile), for docker exec: status, invite, backup…
+exec node /opt/nexo/nexo-server.cjs "$@"

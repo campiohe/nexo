@@ -3,10 +3,12 @@
 Everyone in a friend group connects to one Nexo server. This guide is for whoever runs it.
 
 **On Windows, use the Nexo Server download**: one zip, no Node, Docker or WSL, and you can play on the
-same PC. The manual setups below (Linux, VPS, WSL with Docker) are the advanced option.
+same PC. **On a Linux host or a VPS, use the [Docker image](#docker-linux-host-or-vps)**: the same
+program in one container. The manual setups below (Linux, VPS, WSL with Docker) are the advanced option.
 
 - [Nexo Server for Windows (recommended)](#nexo-server-for-windows-recommended)
 - [How it fits together](#how-it-fits-together)
+- [Docker (Linux host or VPS)](#docker-linux-host-or-vps)
 - [Advanced: Linux host or VPS](#advanced-linux-host-or-vps)
 - [Advanced: Windows host (WSL)](#advanced-windows-host-wsl)
 - [Letting your friends in](#letting-your-friends-in)
@@ -115,7 +117,134 @@ Both run on the same machine. Friends only need the Nexo app and the server URL,
 
 ---
 
+## Docker (Linux host or VPS)
+
+The Nexo Server image runs the same program as the Windows download, the Nexo server plus LiveKit, in
+one container: **one container is one Nexo server**. It is published for x86-64 and ARM64 (for example
+Oracle Cloud's free Ampere machines) as **`ghcr.io/campiohe/nexo-server`**. Image tags match the app
+releases (`:1.3.2`, `:1.3`, `:latest`). Use the same version as your friends' apps.
+
+### What you need
+
+- **Docker Engine** with the Compose plugin (`docker compose version` works). No Node or git.
+- The [ports](#ports) reachable by your friends. On a VPS, also open them in the provider's firewall
+  (security group / security list). Over Tailscale nothing needs to be opened.
+
+### Start
+
+Make a folder for the server (for example `~/nexo`) with this `compose.yaml`:
+
+```yaml
+services:
+  nexo:
+    image: ghcr.io/campiohe/nexo-server:1.3.2
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      SERVER_NAME: The Lounge
+      # NEXO_NETWORK_MODE: tailscale   # see "Network mode" below; default auto
+    volumes:
+      - ./data:/data
+```
+
+Then, in that folder:
+
+```bash
+mkdir -p data && sudo chown 1000:1000 data   # the container runs as user 1000 ("node")
+docker compose up -d
+docker compose logs nexo                     # the invite: address, password
+```
+
+On the first start the server sets itself up from the environment: the name from `SERVER_NAME`, and a
+generated password for new friends (or `SERVER_PASSWORD`, when you set it). The log shows the
+**Invite your friends** box with both; `docker compose exec nexo nexo-server invite` shows it again.
+`restart: unless-stopped` starts it again after a crash or a reboot (as long as Docker starts at boot).
+
+**Why host networking.** Media goes straight between each friend and LiveKit, so LiveKit has to see and
+advertise the host's real addresses. The server also needs each friend's real address for
+[Welcome back](#troubleshooting) over Tailscale and for sign-in requests. Docker's port publishing hides
+both, so the image is meant for `network_mode: host` (`--network host` with `docker run`).
+
+### Network mode
+
+Like the Windows download, the server picks how friends reach it. Set `NEXO_NETWORK_MODE` to choose:
+
+- **`auto`** (default): Tailscale when the host runs it, else the public address (found with STUN).
+  It also asks the router to forward the ports (UPnP). On a VPS there is no router to ask, so "automatic
+  port forwarding (UPnP) is not available" is expected: open the ports in the provider's firewall.
+- **`tailscale`**: [install Tailscale on the host](#on-a-linux-or-wsl-host-manual-setup) (steps 1-2) and
+  share the machine with your friends. Recommended: encrypted, nothing opened to the internet, no TLS to
+  set up.
+- **`public`**: the host's public address. Friends connect over plain `http://`, so set a password and
+  consider TLS (see [Port forwarding or a public host](#port-forwarding-or-a-public-host)).
+- **`lan`**: local network only.
+
+### Settings
+
+Environment variables in `compose.yaml` take priority over the server's `config.json` (in `./data`):
+
+| Variable | Meaning |
+|---|---|
+| `SERVER_NAME` | Name shown in the app. |
+| `SERVER_PASSWORD` | Password for new friends (generated on the first start when not set). |
+| `NEXO_NETWORK_MODE` | `auto`, `tailscale`, `public` or `lan` (see above). |
+| `PORT`, `LIVEKIT_PORT`, `LIVEKIT_TCP_PORT`, `LIVEKIT_UDP_PORT` | The [ports](#ports): 3001, 7880, 7881 and 7882 by default. |
+| `HOST`, `LIVEKIT_PUBLIC_URL` | As in [Configuration](#configuration-env). |
+
+To create a server without a password, start it the first time with `command: ["--no-password"]`.
+To change settings by answering questions instead, run
+`docker compose exec -it nexo nexo-server setup`, then `docker compose restart`.
+
+**More than one server on a host:** give each its own folder (its own `./data`) and its own four ports,
+for example `PORT: 3002`, `LIVEKIT_PORT: 7890`, `LIVEKIT_TCP_PORT: 7891`, `LIVEKIT_UDP_PORT: 7892`.
+
+### Commands
+
+The [Nexo Server commands](#commands) work inside the container:
+
+```bash
+docker compose exec nexo nexo-server status        # who's online, ports, version
+docker compose exec nexo nexo-server invite        # the invite again
+docker compose exec nexo nexo-server backup        # copy of the database in ./data/backups
+docker compose exec nexo nexo-server owner <name>  # hand the server to someone else (add --force while it runs)
+```
+
+`update` and `autostart` don't apply in a container: updates come from a new image (below), and Docker's
+restart policy does the autostart.
+
+### Moving an existing server in
+
+Everything a server keeps is its data folder (Windows: `%LOCALAPPDATA%\Nexo Server`; manual setup:
+`server/data`).
+
+1. Stop the old server.
+2. Copy `nexo.db`, `attachments/` and `avatars/` into `./data`. From a Nexo Server for Windows, copy
+   `config.json` too: it keeps the server's name, password and LiveKit keys. Leave out `nexo-server.lock`,
+   `livekit.yaml` and `logs/`.
+3. `sudo chown -R 1000:1000 data`, then `docker compose up -d`.
+
+Accounts, messages, roles and pictures come along. Your friends enter the new address once; their
+accounts are the same.
+
+### Updating
+
+When a new release is out (the log says so), change the image tag in `compose.yaml` to the new version,
+then:
+
+```bash
+docker compose exec nexo nexo-server backup   # back up first
+docker compose pull && docker compose up -d
+```
+
+Your data stays in `./data`. With `:latest` instead of a version, `docker compose pull` alone picks up
+each new release, but then the server can get ahead of your friends' apps until they update.
+
+---
+
 ## Advanced: Linux host or VPS
+
+The [Docker image](#docker-linux-host-or-vps) is the simpler way to host on Linux. This is the manual
+setup, from the repository.
 
 ### What you need
 

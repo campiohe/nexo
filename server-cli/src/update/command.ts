@@ -133,13 +133,20 @@ export interface CheckCache {
   checkedAt: string
   /** The version that did the check: a different (updated) binary checks again. */
   current: string
-  /** Newer version with a download for this OS, if any. */
+  /** Newer version with a download for this OS (in Docker: any newer release), if any. */
   available?: { version: string; url: string }
+  /** Checked from the Docker image, where "available" means something else: a switch checks again. */
+  container?: boolean
 }
 
 export interface StartupCheckOptions extends Target {
   dataDir: string
   version: string
+  /**
+   * Running in the Docker image (src/container.ts). Every release publishes an image, so any newer release
+   * counts, whatever downloads it has, and the line says to pull the image instead of "nexo-server update".
+   */
+  container?: boolean
   fetch?: typeof fetch
   now?: () => Date
   /** Default 5 s: it runs in the background, never delays the start. */
@@ -164,14 +171,25 @@ export async function startupUpdateLine(opts: StartupCheckOptions): Promise<stri
   if (!parseVersion(opts.version)) return null // running from source
   const file = path.join(opts.dataDir, CHECK_FILE)
   const now = opts.now?.() ?? new Date()
+  const container = opts.container === true
   let cache = readCache(file)
-  const fresh = cache && cache.current === opts.version && now.getTime() - Date.parse(cache.checkedAt) < CHECK_INTERVAL_MS && Date.parse(cache.checkedAt) <= now.getTime()
+  const fresh =
+    cache &&
+    cache.current === opts.version &&
+    (cache.container === true) === container &&
+    now.getTime() - Date.parse(cache.checkedAt) < CHECK_INTERVAL_MS &&
+    Date.parse(cache.checkedAt) <= now.getTime()
   if (!fresh) {
-    cache = { checkedAt: now.toISOString(), current: opts.version }
+    cache = { checkedAt: now.toISOString(), current: opts.version, ...(container ? { container } : {}) }
     try {
       const releases = await fetchReleases({ fetch: opts.fetch, userAgent: userAgent(opts.version), timeoutMs: opts.timeoutMs ?? 5000 })
       const plan = planUpdate(releases, opts.version, opts)
-      if (plan.kind === 'available' && plan.checksum) cache.available = { version: plan.version, url: plan.release.html_url }
+      if (plan.kind === 'available' && (plan.checksum || container)) {
+        // In Docker, the newest release (plan.skipped) has an image even without a server download.
+        const version = container && plan.skipped ? plan.skipped : plan.version
+        const release = releases.find((r) => r.tag_name.replace(/^v/, '') === version) ?? plan.release
+        cache.available = { version, url: release.html_url }
+      } else if (plan.kind === 'no-build' && container) cache.available = { version: plan.version, url: plan.release.html_url }
     } catch {
       // offline, rate-limited: try again tomorrow
     }
@@ -184,5 +202,7 @@ export async function startupUpdateLine(opts: StartupCheckOptions): Promise<stri
     }
   }
   const a = cache!.available
-  return a ? `Nexo Server ${a.version} is available (you have ${opts.version}). Stop the server and run "nexo-server update" to install it.` : null
+  if (!a) return null
+  if (container) return `Nexo Server ${a.version} is available (you have ${opts.version}). Pull the new image to update: docker compose pull && docker compose up -d`
+  return `Nexo Server ${a.version} is available (you have ${opts.version}). Stop the server and run "nexo-server update" to install it.`
 }

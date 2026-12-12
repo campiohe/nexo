@@ -1,0 +1,121 @@
+name: Docker image
+
+# The Nexo Server image (server-cli/Dockerfile) for Linux hosts and VPSs, amd64 + arm64:
+#   ghcr.io/<owner>/nexo-server:<version>   on every v* tag (same version as the app and the Windows download)
+#   :<major>.<minor> and :latest             on stable tags only (no -alpha/-beta/-rc/-test)
+# Pull requests that touch the server build both architectures and smoke-test the image without pushing.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - server/**
+      - server-cli/**
+      - shared/**
+      - package.json
+      - package-lock.json
+      - .dockerignore
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    name: Build${{ github.event_name != 'pull_request' && ' and push' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/nexo-server
+    steps:
+      - uses: actions/checkout@v7
+
+      # Same rule as release.yml: the image's version (nexo-server --version) must be the tag's.
+      - name: Check tag matches version
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          server=$(node -p "require('./server-cli/package.json').version")
+          if [[ "$TAG" != "v$server" ]]; then
+            echo "::error::tag $TAG doesn't match server-cli/package.json version $server"
+            exit 1
+          fi
+
+      # No QEMU needed: the build stage runs natively and the final stage only copies files.
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Image names must be lowercase.
+      - name: Image name
+        run: echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          # semver patterns skip :latest and :<major>.<minor> for pre-releases (1.4.0-test.1 gets only its own tag).
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=pr
+            type=sha,enable=${{ github.event_name == 'workflow_dispatch' }}
+          labels: |
+            org.opencontainers.image.title=Nexo Server
+            org.opencontainers.image.description=Self-hosted chat, voice and game/screen sharing for friend groups: the Nexo server and LiveKit in one container
+
+      # Smoke test (amd64, loaded locally): the bundle starts, finds LiveKit, and a first start without a
+      # terminal sets itself up and answers /health.
+      - name: Build (amd64, for the smoke test)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: server-cli/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: nexo-server:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: |
+          docker run --rm nexo-server:smoke --version
+          docker run -d --name smoke --network host -e SERVER_NAME=Smoke nexo-server:smoke
+          ok=
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3001/health; then ok=1; break; fi
+            sleep 1
+          done
+          docker logs smoke
+          docker exec smoke nexo-server status
+          docker rm -f smoke
+          if [[ -z "$ok" ]]; then echo "::error::the container didn't answer /health"; exit 1; fi
+
+      - name: Build both architectures${{ github.event_name != 'pull_request' && ' and push' || '' }}
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: server-cli/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

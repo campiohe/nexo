@@ -460,3 +460,31 @@ test('startupUpdateLine: prints when newer, checks at most once a day, quiet whe
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('startupUpdateLine in the Docker image: any newer release counts, and it says to pull the image', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'nexo-check-'))
+  try {
+    const now = new Date('2026-11-08T10:00:00Z')
+    // Linux arm64 has no server download in any release; 0.6.0 has none for any OS: the image has both.
+    const gh = fakeGitHub([release('0.6.0', { withBuild: false }), release('0.5.0'), release('0.4.0')], {})
+    const arm = { platform: 'linux' as const, arch: 'arm64' }
+    const opts = { dataDir: dir, version: '0.4.0', ...arm, container: true, fetch: gh.fetch, now: () => now }
+    const line = await startupUpdateLine(opts)
+    assert.match(line ?? '', /Nexo Server 0\.6\.0 is available \(you have 0\.4\.0\)\. Pull the new image.*docker compose pull/)
+    assert.doesNotMatch(line ?? '', /nexo-server update/)
+    assert.equal(gh.calls.length, 1)
+
+    // Same answer from the cache…
+    assert.equal(await startupUpdateLine(opts), line)
+    assert.equal(gh.calls.length, 1)
+    // …but the Windows download (same data folder, same version) checks again with its own rules.
+    const winLine = await startupUpdateLine({ ...opts, ...win, container: false })
+    assert.match(winLine ?? '', /Nexo Server 0\.5\.0 is available.*nexo-server update/)
+    assert.equal(gh.calls.length, 2)
+
+    // Up to date in Docker: no line.
+    assert.equal(await startupUpdateLine({ ...opts, version: '0.6.0' }), null)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
