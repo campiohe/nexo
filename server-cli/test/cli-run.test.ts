@@ -61,6 +61,26 @@ test('help, version, usage errors, autostart/update from source', async () => {
   }
 })
 
+test('in the Docker image, update and autostart point to the image and the restart policy', async () => {
+  const t = setup()
+  try {
+    const deps: CliDeps = { ...t.deps, env: { NEXO_CONTAINER: '1' } }
+    const run = (...argv: string[]) => runCommand(parseArgs(['--data', t.dir, ...argv]), deps)
+    assert.equal(await run('update'), 1)
+    assert.match(t.s.out(), /docker compose pull && docker compose up -d[\s\S]*ghcr\.io\/campiohe\/nexo-server:latest/)
+    assert.equal(await run('autostart', 'on'), 1)
+    assert.match(t.s.out(), /restart: unless-stopped/)
+    assert.equal(t.s.err(), '') // explained, not errors
+
+    // NEXO_CONTAINER=0 is off: the usual answers.
+    const off: CliDeps = { ...t.deps, env: { NEXO_CONTAINER: '0' } }
+    assert.equal(await runCommand(parseArgs(['--data', t.dir, 'update']), off), 1)
+    assert.match(t.s.err(), /"update" only works in the downloaded nexo-server/)
+  } finally {
+    t.cleanup()
+  }
+})
+
 test('setup via flags, then invite (with and without a probe)', async () => {
   const t = setup()
   try {

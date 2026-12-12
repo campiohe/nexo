@@ -32,6 +32,8 @@ export function awakeCommand(platform: NodeJS.Platform, env: NodeJS.ProcessEnv =
 
 export interface AwakeOptions {
   log: (line: string) => void
+  /** false: never keep the host awake (the Docker image: no systemd-inhibit, and servers don't sleep). */
+  enabled?: boolean
   platform?: NodeJS.Platform
   env?: NodeJS.ProcessEnv
   spawn?: SpawnFn
@@ -61,7 +63,7 @@ export function createAwake(opts: AwakeOptions): Awake {
   const what = platform === 'win32' ? 'Windows' : 'the system'
 
   let child: ChildProcess | null = null
-  let disabled = command === null
+  let disabled = command === null || opts.enabled === false
   let failures = 0
   let lastOnline = -Infinity
   const expected = new WeakSet<ChildProcess>()

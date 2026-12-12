@@ -24,7 +24,7 @@ export interface Lock {
 }
 
 /** Reads scripts/<name>.lock and returns the entry for `target` (e.g. "win-x64"). */
-export function readLock(name: 'node' | 'livekit', target: string): { version: string; file: LockedFile } {
+export function readLock(name: 'node' | 'livekit' | 'tini', target: string): { version: string; file: LockedFile } {
   const lock = JSON.parse(readFileSync(path.join(PKG_DIR, 'scripts', `${name}.lock`), 'utf8')) as Lock
   const file = lock.files[target]
   if (!file) throw new Error(`scripts/${name}.lock has no entry for ${target}`)

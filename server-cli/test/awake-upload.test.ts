@@ -48,6 +48,17 @@ test('awakeCommand: PowerShell with SetThreadExecutionState on Windows, systemd-
   assert.equal(awakeCommand('darwin'), null)
 })
 
+test('createAwake: enabled false (the Docker image) never spawns a helper', () => {
+  const f = fakeSpawn()
+  const logs: string[] = []
+  const awake = createAwake({ log: (l) => logs.push(l), enabled: false, platform: 'linux', env: {}, spawn: f.spawn })
+  awake.update(3)
+  assert.equal(f.calls.length, 0)
+  assert.equal(awake.active, false)
+  assert.deepEqual(logs, []) // quietly off, not a failure
+  awake.stop()
+})
+
 test('createAwake: starts when someone is online, stops after the grace period, once', async () => {
   const f = fakeSpawn()
   const logs: string[] = []

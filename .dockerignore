@@ -1,0 +1,19 @@
+# Build context of server-cli/Dockerfile (the repository root). The image only needs the server, the
+# server CLI and shared code, plus every workspace's package.json for `npm ci`.
+.git
+.github
+**/node_modules
+**/dist
+**/out
+**/.cache
+**/data
+**/data.bak-*
+.env
+*.log
+docs
+native
+scripts
+desktop/*
+!desktop/package.json
+server/test
+server-cli/test

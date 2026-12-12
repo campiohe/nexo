@@ -196,6 +196,17 @@ firewall prompts, bind to loopback: `HOST=127.0.0.1` (from WSL: `HOST=127.0.0.1 
 
 Keep the LiveKit pin in `livekit.lock` equal to `docker-compose.yml`.
 
+The Docker image (`server-cli/Dockerfile`, [hosting guide](SERVER.md#docker-linux-host-or-vps)) runs the same
+bundle with the Linux LiveKit binary and a static `tini` (`livekit.lock`, `tini.lock`). Build and try it
+from the repository root:
+
+```bash
+docker build -f server-cli/Dockerfile -t nexo-server .
+docker run --rm --network host -v nexo-dev:/data -e SERVER_NAME=Dev nexo-server   # data in a named volume
+```
+
+Its final stage only copies files, so `docker buildx build --platform linux/arm64 …` works without QEMU.
+
 ---
 
 ## Releasing
@@ -216,6 +227,12 @@ To ship a new version:
 The **Release** workflow (`.github/workflows/release.yml`) builds all three installers and the Windows
 server zip (`Nexo-Server-X.Y.Z-win-x64.zip` + `.sha256`, which `nexo-server update` uses), and publishes
 the release. Tags with `-alpha`/`-beta`/`-rc` are marked as prereleases.
+
+The **Docker image** workflow (`.github/workflows/docker.yml`) runs on the same tag: it smoke-tests the
+image and pushes `ghcr.io/campiohe/nexo-server:X.Y.Z` for amd64 and arm64, plus `:X.Y` and `:latest` for
+stable tags. Pull requests that touch the server build it without pushing. The first push creates the
+package as **private**: make it public once in the package's settings on GitHub (Package settings →
+Change visibility), or hosts can't pull it without logging in.
 
 Installed apps find new versions through the release files, so every release must have, with the names
 electron-builder gave them:
