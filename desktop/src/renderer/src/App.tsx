@@ -85,6 +85,13 @@ export function App() {
     void useApp.getState().init()
   }, [])
 
+  // MainLayout titles the window after the open channel and server; on the join screen or the splash (after
+  // leaving or switching servers) that would still name the server just left.
+  const inServer = view === 'main' && hasSession
+  useEffect(() => {
+    if (!inServer) document.title = 'Nexo'
+  }, [inServer])
+
   useEffect(() => setHotkeyHandler(runGlobalHotkey), [])
 
   useEffect(() => {

@@ -5,6 +5,7 @@ How to install Nexo, join a server, and use its features. Hosting a server is co
 
 - [Install](#install)
 - [Join a server](#join-a-server)
+- [Several servers](#several-servers)
 - [Profile pictures and banners](#profile-pictures-and-banners)
 - [Images in chat](#images-in-chat)
 - [Messages](#messages)
@@ -63,6 +64,23 @@ The installers are **not code-signed**, so your OS will warn you the first time.
 
 No accounts, no email: the app remembers you on this device. To check that you can reach the host, open
 `http://100.x.y.z:3001/health` in a browser. It should show `{"ok":true,…}`.
+
+## Several servers
+
+Every server you join gets a badge in the column on the far left. Click a badge to switch to that server.
+Nexo is connected to one server at a time, so switching leaves the server you're on, and its voice call
+(Nexo asks first while you're in one).
+
+- **Add a server:** **+** below the badges opens the join screen with an empty address. The join
+  screen also lists **Your servers**, so you can go back to one instead.
+- **Right-click a badge** to **Copy address**, or to **Remove from list** (not the server you're on).
+- **You stay signed in to each server.** Switching back doesn't ask for your name again.
+- **Removing a server from the list keeps your login.** Join it again with its address and you're back
+  in as the same account.
+- **Settings → Server → Switch server** also leaves the server and opens the join screen, with the
+  current address filled in.
+- **Settings → Server → Log out of this device** forgets your login on that server and removes it from
+  the list.
 
 ---
 

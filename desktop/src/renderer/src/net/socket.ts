@@ -19,6 +19,7 @@ import {
   type ChannelMessages,
 } from '../store/app'
 import { settings } from '../store/settings'
+import { rememberServer } from '../store/servers'
 import { migrateLogin } from '../store/logins'
 import { handleNotRecognized, resetSignIn, saveNewLogin } from '../store/signin'
 import { forgetChannel, loadReadState, noteDeleted, noteMessage, resetUnread } from '../store/unread'
@@ -399,6 +400,7 @@ async function handleBootstrap(b: Bootstrap) {
     void migrateLogin(url, b.serverId, currentAuth.token)
   }
   settings.setServerUrl(url)
+  rememberServer(url, b.serverName, b.serverId)
   const wasBootstrapped = bootstrapped
   bootstrapped = true
   failures = 0

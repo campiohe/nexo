@@ -6,6 +6,9 @@ export default {
   // ---- Onboarding ----
   'Enter a valid server address, like {example}': 'Digite um endereço de servidor válido, como {example}',
   'Names must be 2–24 letters, numbers, spaces, . _ or -': 'O nome precisa ter de 2 a 24 letras, números, espaços, . _ ou -',
+  'Remove {name} from the list': 'Remover {name} da lista',
+  'Your servers': 'Seus servidores',
+  'Join another server': 'Entre em outro servidor',
   'Join a server': 'Entre em um servidor',
   'Ask whoever runs it for the address.': 'Peça o endereço para quem cuida dele.',
   'Server address': 'Endereço do servidor',

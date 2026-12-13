@@ -5,6 +5,7 @@ import { VoiceStage } from './voice/VoiceStage'
 import { PipLayer } from './voice/PipPlayer'
 import { canManageChannels } from '../lib/permissions'
 import { Sidebar } from './Sidebar'
+import { ServerRail } from './ServerRail'
 import { TextChannel } from './TextChannel'
 import { MemberList } from './MemberList'
 import { UpdateBanner } from './UpdateBanner'
@@ -27,6 +28,7 @@ export function MainLayout() {
   useChatShortcuts()
   return (
     <div className={`layout ${panel ? 'has-panel' : membersOpen ? 'has-members' : ''}`}>
+      <ServerRail />
       <Sidebar />
       <Center />
       {panel === 'search' ? <SearchPanel /> : panel === 'pins' ? <PinsPanel /> : membersOpen && <MemberList />}

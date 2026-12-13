@@ -22,7 +22,9 @@ Nexo is a desktop app for small friend groups to chat, hang out in voice, and sh
 
 **Non-goals (v1)**
 
-- Many servers/guilds per user, public discovery, or large communities.
+- Being connected to several servers at once (cross-server unread badges or notifications). The client
+  keeps a list of the servers it has joined and switches between them, one connection at a time.
+- Public discovery or large communities.
 - Full account system (email, OAuth, password reset, 2FA).
 - Mobile or web clients. The architecture keeps a web client possible later.
 - End-to-end encryption of media. LiveKit supports E2EE, so it can be added later.
@@ -139,10 +141,12 @@ src/renderer/src/
   net/socket.ts        socket.io client, typed emit-with-ack helper, reconnect handling
   store/app.ts         zustand: me, users, online, channels, messages by channel, typing, voice states
   store/settings.ts    persisted: server URL, token, devices, last channel, preferred preset
+  store/servers.ts     persisted (localStorage `nexo:servers`): the saved server list (rail, join screen)
   voice/VoiceSession   wraps a LiveKit Room: join/leave, mic/cam, deafen, screen share,
                        exposes participants/tracks to React through a small store
   components/
-    Onboarding         server URL + name + color (+ password)
+    Onboarding         server URL + name + color (+ password), "Your servers" list
+    ServerRail         saved servers as badges, click to switch, "+" to add one
     Sidebar            channel list, voice members under each voice channel, user panel
     TextChannel        message list (virtualized later), composer, typing line
     VoiceStage         participant tiles, stream tiles, focus/fullscreen

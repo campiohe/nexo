@@ -226,6 +226,46 @@ input, textarea { user-select: text; }
 .onboarding-identity .avatar { transition: background 0.2s var(--ease); }
 .onboarding-card > button[type='submit'] { margin-top: 4px; }
 
+/* With saved servers: "Your servers" above the form, which becomes "Join another server" */
+.onboarding-stack { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 16px; }
+.onboarding-join { margin-top: 8px; padding-top: 24px; border-top: 1px solid var(--line); }
+.onboarding-join-head { display: flex; flex-direction: column; gap: 4px; }
+.onboarding-join-head h2 { font-size: 16px; }
+.onboarding-join-head p { font-size: 14px; }
+
+/* Rows bleed 8px past the column so the badges line up with the text above. */
+.onboarding-server-list { display: flex; flex-direction: column; gap: 2px; margin: -8px -8px 0; padding: 0; list-style: none; }
+.onboarding-server {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s var(--ease);
+}
+.onboarding-server:hover:has(.onboarding-server-open:not(:disabled)) { background: var(--hover); }
+.onboarding-server-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+}
+.onboarding-server-open:disabled { opacity: 0.55; }
+.onboarding-server-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.onboarding-server-name, .onboarding-server-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onboarding-server-name { font-size: 14px; font-weight: 600; color: var(--text-0); }
+.onboarding-server-url { font-size: 12px; color: var(--text-2); }
+/* × shows on hover or keyboard focus (it stays reachable with Tab). */
+.onboarding-server-remove { width: 26px; height: 26px; opacity: 0; }
+.onboarding-server-remove:disabled { visibility: hidden; }
+.onboarding-server:is(:hover, :focus-within) .onboarding-server-remove { opacity: 1; }
+
 /* "This is my account" offer under a name-taken error */
 .onboarding-claim {
   display: flex;
@@ -265,10 +305,10 @@ input, textarea { user-select: text; }
 
 .layout {
   display: grid;
-  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  grid-template-columns: var(--rail-w) var(--sidebar-w) minmax(0, 1fr);
   height: 100%;
 }
-.layout.has-members { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--members-w); }
+.layout.has-members { grid-template-columns: var(--rail-w) var(--sidebar-w) minmax(0, 1fr) var(--members-w); }
 
 /* ---------- sidebar ---------- */
 
@@ -830,4 +870,18 @@ input, textarea { user-select: text; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* ---------- server badge (components/ServerBadge.tsx: server rail, join screen list) ---------- */
+
+.server-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 30%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  user-select: none;
 }

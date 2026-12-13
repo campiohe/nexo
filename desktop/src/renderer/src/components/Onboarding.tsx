@@ -1,17 +1,88 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useApp } from '../store/app'
 import { settings } from '../store/settings'
+import { forgetServer, useServers, type SavedServer } from '../store/servers'
 import { findLogin, NOTICE_UNREADABLE, resumeLogin, startAccessRequest, useSignIn } from '../store/signin'
-import { errorMessage } from '../lib/toast'
+import { errorMessage, toast } from '../lib/toast'
 import { SWATCHES, randomSwatch } from '../lib/colors'
 import { DEFAULT_SERVER_URL, isValidServerUrl, normalizeServerUrl } from '../lib/url'
 import { Avatar } from './Avatar'
 import { ColorSwatches } from './ColorSwatches'
-import { AlertIcon, NexoMark } from './icons'
+import { ServerBadge } from './ServerBadge'
+import { AlertIcon, CloseIcon, NexoMark } from './icons'
 import { AccessRequestStep, WelcomeBackStep } from './SignInSteps'
 import { tKnown, useT } from '../i18n'
 
 const NAME_RE = /^[\p{L}\p{M}\p{N}_.\- ]{2,24}$/u
+
+const host = (url: string) => url.replace(/^https?:\/\//, '')
+
+/**
+ * "Your servers" on the join screen: the saved servers (store/servers.ts). A row switches to that server
+ * (signing in with its saved login); × removes it from the list, keeping the login.
+ */
+function SavedServers({
+  servers,
+  disabled,
+  labelledBy,
+  onEmptied,
+}: {
+  servers: SavedServer[]
+  disabled: boolean
+  labelledBy: string
+  /** The last row was removed: where focus goes instead. */
+  onEmptied: () => void
+}) {
+  const t = useT()
+
+  function remove(url: string, row: HTMLElement | null) {
+    // Keep keyboard focus in the list: on the next row's ×, else the previous one's.
+    const next = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>('.onboarding-server-remove')
+    forgetServer(url)
+    if (next) next.focus()
+    else onEmptied()
+  }
+
+  return (
+    <ul className="onboarding-server-list" aria-labelledby={labelledBy}>
+      {servers.map((server) => {
+        const name = server.name || host(server.url)
+        const removeLabel = t('Remove {name} from the list', { name })
+        return (
+          <li key={server.url} className="onboarding-server">
+            <button
+              type="button"
+              className="onboarding-server-open"
+              onClick={() =>
+                useApp
+                  .getState()
+                  .switchServer(server.url)
+                  .catch((err) => toast(err, 'error'))
+              }
+              disabled={disabled}
+            >
+              <ServerBadge server={server} size={32} />
+              <span className="onboarding-server-text">
+                <span className="onboarding-server-name">{name}</span>
+                <span className="onboarding-server-url">{host(server.url)}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="icon-btn onboarding-server-remove"
+              onClick={(e) => remove(server.url, e.currentTarget.closest('li'))}
+              disabled={disabled}
+              aria-label={removeLabel}
+              title={removeLabel}
+            >
+              <CloseIcon size={14} />
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
 
 export function Onboarding() {
   const t = useT()
@@ -21,8 +92,13 @@ export function Onboarding() {
   const join = useApp((s) => s.join)
   const welcome = useSignIn((s) => s.welcome)
   const accessRequest = useSignIn((s) => s.request)
+  const saved = useServers((s) => s.servers)
+  const servers = useMemo(() => [...saved].sort((a, b) => b.lastUsedAt - a.lastUsedAt), [saved])
 
-  const [serverUrl, setServerUrl] = useState(() => useApp.getState().serverUrl ?? settings.getServerUrl() ?? DEFAULT_SERVER_URL)
+  // The server rail's "+" (addServer) starts with an empty address; otherwise the last server's address.
+  const [serverUrl, setServerUrl] = useState(() =>
+    useApp.getState().addingServer ? '' : (useApp.getState().serverUrl ?? settings.getServerUrl() ?? DEFAULT_SERVER_URL),
+  )
   const [name, setName] = useState('')
   const [color, setColor] = useState<string>(() => randomSwatch())
   const [password, setPassword] = useState('')
@@ -35,6 +111,7 @@ export function Onboarding() {
   const [requesting, setRequesting] = useState(false)
   /** The name last sent to the server (what "This is my account" asks for). */
   const [submittedName, setSubmittedName] = useState('')
+  const serverRef = useRef<HTMLInputElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
 
@@ -47,9 +124,11 @@ export function Onboarding() {
   /** "That name is already taken": offer a sign-in request for that account. */
   const canRequestAccess = !!serverError && /taken/i.test(serverError)
 
-  // Also when coming back to the form from the "Welcome back" or sign-in request step.
+  // Also when coming back to the form from the "Welcome back" or sign-in request step. The address first
+  // when it's empty (adding a server).
   useEffect(() => {
-    nameRef.current?.focus()
+    const field = serverRef.current?.value ? nameRef.current : serverRef.current
+    field?.focus()
   }, [welcome, accessRequest])
 
   useEffect(() => {
@@ -117,119 +196,147 @@ export function Onboarding() {
     )
   }
 
+  const hasServers = servers.length > 0
+
+  // With saved servers: "Your servers" on top, then the form to join another one. The form keeps its place in
+  // the tree either way, so removing the last saved server doesn't remount it.
   return (
     <div className="onboarding">
-      <form className="onboarding-card" onSubmit={(e) => void submit(e)} noValidate>
-        <div className="onboarding-brand">
-          <NexoMark size={36} tile />
-          <h1>{t('Join a server')}</h1>
-          <p className="muted">{t('Ask whoever runs it for the address.')}</p>
-        </div>
-
-        {notice && (
-          <div className="callout callout-warn">
-            <AlertIcon size={16} />
-            <span>{tKnown(notice)}</span>
+      <div className="onboarding-stack">
+        {hasServers && (
+          <div className="onboarding-brand">
+            <NexoMark size={36} tile />
+            <h1 id="onboarding-servers-title">{t('Your servers')}</h1>
           </div>
         )}
-
-        <label className="field">
-          <span className="field-label">{t('Server address')}</span>
-          <input
-            className="input"
-            value={serverUrl}
-            onChange={(e) => setServerUrl(e.target.value)}
-            onBlur={() => serverUrl.trim() && setServerUrl(normalizeServerUrl(serverUrl))}
-            placeholder={DEFAULT_SERVER_URL}
-            spellCheck={false}
-            autoComplete="url"
+        {hasServers && (
+          <SavedServers
+            servers={servers}
             disabled={busy}
+            labelledBy="onboarding-servers-title"
+            onEmptied={() => serverRef.current?.focus()}
           />
-        </label>
-
-        <div className="onboarding-identity">
-          <Avatar user={{ name: name.trim() || '?', color }} size={40} />
-          <label className="field grow">
-            <span className="field-label">{t('Your name')}</span>
-            <input
-              ref={nameRef}
-              className={`input ${nameTaken ? 'input-invalid' : ''}`}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t('e.g. Ana')}
-              maxLength={24}
-              spellCheck={false}
-              autoComplete="nickname"
-              disabled={busy}
-            />
-          </label>
-        </div>
-
-        <div className="field">
-          <span className="field-label">{t('Color')}</span>
-          <ColorSwatches value={color} onChange={setColor} colors={SWATCHES} disabled={busy} />
-        </div>
-
-        {showPassword ? (
-          <label className="field">
-            <span className="field-label">{t('Server password')}</span>
-            <input
-              ref={passwordRef}
-              className={`input ${wrongPassword ? 'input-invalid' : ''}`}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              disabled={busy}
-            />
-          </label>
-        ) : (
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => {
-              setShowPassword(true)
-              requestAnimationFrame(() => passwordRef.current?.focus())
-            }}
-          >
-            {t('The server has a password')}
-          </button>
         )}
-
-        {error && (
-          <div className="callout callout-error" role="alert">
-            <AlertIcon size={16} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {canRequestAccess && (
-          <div className="onboarding-claim">
-            <span>
-              {t.rich('Is <b>{name}</b> you, on another device?', { name: submittedName, b: (c) => <strong>{c}</strong> })}
-            </span>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void requestAccess()} disabled={busy}>
-              {requesting ? (
-                <>
-                  <span className="spinner" /> {t('Sending…')}
-                </>
-              ) : (
-                t('This is my account')
-              )}
-            </button>
-          </div>
-        )}
-
-        <button className="btn btn-primary btn-lg" type="submit" disabled={busy}>
-          {busy && !requesting ? (
-            <>
-              <span className="spinner" /> {t('Connecting…')}
-            </>
+        <form className={`onboarding-card ${hasServers ? 'onboarding-join' : ''}`} onSubmit={(e) => void submit(e)} noValidate>
+          {hasServers ? (
+            <div className="onboarding-join-head">
+              <h2>{t('Join another server')}</h2>
+              <p className="muted">{t('Ask whoever runs it for the address.')}</p>
+            </div>
           ) : (
-            t('Join')
+            <div className="onboarding-brand">
+              <NexoMark size={36} tile />
+              <h1>{t('Join a server')}</h1>
+              <p className="muted">{t('Ask whoever runs it for the address.')}</p>
+            </div>
           )}
-        </button>
-      </form>
+
+          {notice && (
+            <div className="callout callout-warn">
+              <AlertIcon size={16} />
+              <span>{tKnown(notice)}</span>
+            </div>
+          )}
+
+          <label className="field">
+            <span className="field-label">{t('Server address')}</span>
+            <input
+              ref={serverRef}
+              className="input"
+              value={serverUrl}
+              onChange={(e) => setServerUrl(e.target.value)}
+              onBlur={() => serverUrl.trim() && setServerUrl(normalizeServerUrl(serverUrl))}
+              placeholder={DEFAULT_SERVER_URL}
+              spellCheck={false}
+              autoComplete="url"
+              disabled={busy}
+            />
+          </label>
+
+          <div className="onboarding-identity">
+            <Avatar user={{ name: name.trim() || '?', color }} size={40} />
+            <label className="field grow">
+              <span className="field-label">{t('Your name')}</span>
+              <input
+                ref={nameRef}
+                className={`input ${nameTaken ? 'input-invalid' : ''}`}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t('e.g. Ana')}
+                maxLength={24}
+                spellCheck={false}
+                autoComplete="nickname"
+                disabled={busy}
+              />
+            </label>
+          </div>
+
+          <div className="field">
+            <span className="field-label">{t('Color')}</span>
+            <ColorSwatches value={color} onChange={setColor} colors={SWATCHES} disabled={busy} />
+          </div>
+
+          {showPassword ? (
+            <label className="field">
+              <span className="field-label">{t('Server password')}</span>
+              <input
+                ref={passwordRef}
+                className={`input ${wrongPassword ? 'input-invalid' : ''}`}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                disabled={busy}
+              />
+            </label>
+          ) : (
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                setShowPassword(true)
+                requestAnimationFrame(() => passwordRef.current?.focus())
+              }}
+            >
+              {t('The server has a password')}
+            </button>
+          )}
+
+          {error && (
+            <div className="callout callout-error" role="alert">
+              <AlertIcon size={16} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {canRequestAccess && (
+            <div className="onboarding-claim">
+              <span>
+                {t.rich('Is <b>{name}</b> you, on another device?', { name: submittedName, b: (c) => <strong>{c}</strong> })}
+              </span>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void requestAccess()} disabled={busy}>
+                {requesting ? (
+                  <>
+                    <span className="spinner" /> {t('Sending…')}
+                  </>
+                ) : (
+                  t('This is my account')
+                )}
+              </button>
+            </div>
+          )}
+
+          <button className="btn btn-primary btn-lg" type="submit" disabled={busy}>
+            {busy && !requesting ? (
+              <>
+                <span className="spinner" /> {t('Connecting…')}
+              </>
+            ) : (
+              t('Join')
+            )}
+          </button>
+        </form>
+      </div>
     </div>
   )
 }
