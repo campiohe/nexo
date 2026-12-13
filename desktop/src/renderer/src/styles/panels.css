@@ -4,7 +4,7 @@
 /* ---------- layout: a side panel takes the member list's column ---------- */
 
 .layout { --panel-w: clamp(300px, 32vw, 420px); }
-.layout.has-panel { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--panel-w); }
+.layout.has-panel { grid-template-columns: var(--rail-w) var(--sidebar-w) minmax(0, 1fr) var(--panel-w); }
 
 /* ---------- header search box ---------- */
 

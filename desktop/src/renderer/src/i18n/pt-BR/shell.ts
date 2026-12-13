@@ -17,6 +17,19 @@ export default {
   'Create a channel with the + button in the sidebar.': 'Crie um canal com o botão + na barra lateral.',
   'There are no channels yet. Ask an admin to create one.': 'Ainda não tem nenhum canal. Peça para um admin criar um.',
 
+  // ---- ServerRail ----
+  Servers: 'Servidores',
+  'Add a server': 'Adicionar um servidor',
+  'Switch to {server}?': 'Mudar para {server}?',
+  "You're in <b>{channel}</b>. Switching servers leaves the call.": 'Você está em <b>{channel}</b>. Trocar de servidor tira você da chamada.',
+  "You're in a voice call. Switching servers leaves it.": 'Você está em uma chamada. Trocar de servidor tira você dela.',
+  'Switch server': 'Trocar de servidor',
+  'Options for {name}': 'Opções de {name}',
+  'Copy address': 'Copiar endereço',
+  'Address copied': 'Endereço copiado',
+  "Couldn't copy to the clipboard": 'Não deu para copiar para a área de transferência',
+  'Remove from list': 'Remover da lista',
+
   // ---- Sidebar ----
   Channels: 'Canais',
   'Text channels': 'Canais de texto',

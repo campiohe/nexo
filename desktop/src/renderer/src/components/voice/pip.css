@@ -5,7 +5,7 @@
   --pip-bottom: var(--pip-gap);
   position: fixed;
   z-index: 40; /* above the layout, below modals (100) and toasts (200) */
-  width: min(320px, calc(100vw - var(--sidebar-w) - 2 * var(--pip-gap)));
+  width: min(320px, calc(100vw - var(--rail-w) - var(--sidebar-w) - 2 * var(--pip-gap)));
   min-width: 200px;
   aspect-ratio: 16 / 9;
   border-radius: var(--radius);
@@ -21,10 +21,10 @@
 /* Text channels: keep the composer (and its send/attach buttons) uncovered. */
 .pip.is-over-chat { --pip-bottom: 104px; }
 
-/* Corners of the area right of the sidebar (never over the user panel / voice controls). */
-.pip.is-tl { top: calc(var(--header-h) + var(--pip-gap)); left: calc(var(--sidebar-w) + var(--pip-gap)); }
+/* Corners of the area right of the server rail and sidebar (never over the user panel / voice controls). */
+.pip.is-tl { top: calc(var(--header-h) + var(--pip-gap)); left: calc(var(--rail-w) + var(--sidebar-w) + var(--pip-gap)); }
 .pip.is-tr { top: calc(var(--header-h) + var(--pip-gap)); right: var(--pip-gap); }
-.pip.is-bl { bottom: var(--pip-bottom); left: calc(var(--sidebar-w) + var(--pip-gap)); }
+.pip.is-bl { bottom: var(--pip-bottom); left: calc(var(--rail-w) + var(--sidebar-w) + var(--pip-gap)); }
 .pip.is-br { bottom: var(--pip-bottom); right: var(--pip-gap); }
 
 .pip[data-dragging] { transition: none; cursor: grabbing; box-shadow: 0 14px 40px rgb(0 0 0 / 0.55); }

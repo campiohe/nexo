@@ -14,6 +14,7 @@ import { resetSounds } from './sounds'
 import { resetPlugins } from './plugins'
 import { resetMusic } from './music'
 import { resetEmulator } from './emulator'
+import { forgetServer } from './servers'
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error'
 
@@ -59,6 +60,11 @@ export interface AppState {
   /** Shown above the onboarding form (e.g. "this device is no longer recognized"). */
   onboardingNotice: string | null
   /**
+   * Onboarding was opened with the server rail's "+" (add a server): the address field starts empty instead of
+   * the last server's address. Cleared by every other way into onboarding.
+   */
+  addingServer: boolean
+  /**
    * Read saved settings and auto-connect when a saved login exists. Without one, asks the server's
    * /api/info (docs/SPEC-ACCOUNTS.md §1, §3) before showing onboarding.
    */
@@ -69,6 +75,14 @@ export interface AppState {
   retry(): Promise<void>
   /** Leave the current connection (keeping the token) and go back to onboarding to pick another server. */
   changeServer(): void
+  /** Like changeServer, with an empty address field: the server rail's "+". */
+  addServer(): void
+  /**
+   * Switch to a saved server (server rail, join screen list). Leaves the current one (and its voice call),
+   * signs straight in when this device has a login there, else shows onboarding with the address filled in.
+   * Does nothing for the server already shown.
+   */
+  switchServer(url: string): Promise<void>
   /** Forget this device's token for the current server, disconnect and show onboarding. */
   logout(): Promise<void>
 
@@ -109,6 +123,17 @@ export const emptySession = () => ({
   typing: {},
   selectedChannelId: null,
 })
+
+/** Clear every per-server store (unread, sign-in steps, panels, soundboard, plugins, music, emulator). */
+function resetPerServer(): void {
+  resetUnread()
+  resetSignIn()
+  resetChatPanels()
+  resetSounds()
+  resetPlugins()
+  resetMusic()
+  resetEmulator()
+}
 
 export const sortChannels = (list: Channel[]) =>
   [...list].sort((a, b) => (a.type === b.type ? a.position - b.position : a.type === 'text' ? -1 : 1))
@@ -186,11 +211,19 @@ export const useApp = create<AppState>()((set, get) => {
     }
   }
 
+  /** Leave the current server: voice, socket and every per-server store. */
+  function leaveServer() {
+    void leaveVoiceQuietly()
+    disconnect()
+    resetPerServer()
+  }
+
   return {
     ...emptySession(),
     view: 'boot',
     serverUrl: null,
     onboardingNotice: null,
+    addingServer: false,
 
     selectChannel: (id) => {
       set({ selectedChannelId: id })
@@ -229,16 +262,30 @@ export const useApp = create<AppState>()((set, get) => {
     },
 
     changeServer: () => {
-      void leaveVoiceQuietly()
-      disconnect()
-      resetUnread()
-      resetSignIn()
-      resetChatPanels()
-      resetSounds()
-      resetPlugins()
-      resetMusic()
-      resetEmulator()
-      set({ ...emptySession(), view: 'onboarding', onboardingNotice: null })
+      leaveServer()
+      set({ ...emptySession(), view: 'onboarding', onboardingNotice: null, addingServer: false })
+    },
+
+    addServer: () => {
+      leaveServer()
+      set({ ...emptySession(), view: 'onboarding', onboardingNotice: null, addingServer: true })
+    },
+
+    switchServer: async (target) => {
+      const url = normalizeServerUrl(target)
+      const st = get()
+      if (st.view === 'main' && st.serverUrl === url) return
+      leaveServer()
+      // Shown while the saved login is looked up (and the server asked, when there is none saved).
+      set({ ...emptySession(), view: 'main', serverUrl: url, onboardingNotice: null, addingServer: false })
+      const found = await findLogin(url)
+      if (get().serverUrl !== url) return // switched again meanwhile
+      if (found.token) {
+        connect(url, { token: found.token })
+      } else {
+        settings.setServerUrl(url)
+        set({ view: 'onboarding', onboardingNotice: found.unreadable ? NOTICE_UNREADABLE : null })
+      }
     },
 
     logout: async () => {
@@ -248,15 +295,10 @@ export const useApp = create<AppState>()((set, get) => {
       if (url) {
         await settings.setToken(url, null)
         settings.setLastChannel(url, null)
+        forgetServer(url)
       }
-      resetUnread()
-      resetSignIn()
-      resetChatPanels()
-      resetSounds()
-      resetPlugins()
-      resetMusic()
-      resetEmulator()
-      set({ ...emptySession(), view: 'onboarding', onboardingNotice: null })
+      resetPerServer()
+      set({ ...emptySession(), view: 'onboarding', onboardingNotice: null, addingServer: false })
     },
 
     // ---------- messages ----------

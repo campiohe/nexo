@@ -47,6 +47,7 @@ const AREAS = [
       'main.tsx',
       'components/TitleBar.tsx',
       'components/MainLayout.tsx',
+      'components/ServerRail.tsx',
       'components/Sidebar.tsx',
       'components/QuickSwitcher.tsx',
       'components/Toasts.tsx',

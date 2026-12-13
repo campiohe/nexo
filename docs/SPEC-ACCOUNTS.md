@@ -23,6 +23,9 @@ No passwords and no codes to copy (the user's call: they are fragile). Instead:
   - Legacy `token:<url>` entries are still read and are migrated to the id key on the first bootstrap
     that carries `serverId`.
   - Avatar and attachment uploads use the same lookup.
+- **Saved servers are not logins.** The server list (localStorage `nexo:servers`, for the server rail and
+  the join screen) is kept apart: removing a server from it keeps its login, so joining it again signs
+  straight in. "Log out of this device" deletes the login and removes the server from the list.
 - **Two copies.** Each secrets.json entry keeps the safeStorage-encrypted value **and** a plain copy.
   - The plain copy is used when decryption fails or encryption is unavailable.
   - On a successful read the encrypted copy is re-encrypted if needed.

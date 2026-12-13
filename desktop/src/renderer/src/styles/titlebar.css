@@ -19,7 +19,8 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 0 12px;
+  /* The app icon sits centered over the server rail's column (on every view, so it never jumps). */
+  padding: 0 12px 0 calc((var(--rail-w) - 18px) / 2);
 }
 .titlebar-icon { flex: none; display: block; width: 18px; height: 18px; }
 .titlebar-title {
